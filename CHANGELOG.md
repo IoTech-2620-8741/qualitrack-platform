@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-11-30
+
 ### Fixed
 
 - Shared (shared): an alert that recurred could not be saved, and the telemetry of the Edge Gateway was answered with 500 while the Edge retried its pending readings: Hibernate had created every enum column with a CHECK constraint on its values, which `ddl-auto` never updates, so `DEVIATION_ALERT_RECURRED` and `ALERT_RECURRED` of 2.2.0 were refused. `QualiTrackMySQLDialect`, the dialect of the application, and the one of the tests create no such constraint. **Drop the CHECK constraints of the enum columns of every database created before** (the local migration `2026-11-30-01-drop-enum-check-constraints.sql` does it) (#52).

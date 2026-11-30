@@ -111,6 +111,17 @@ package "shared" {
     }
   }
 
+  package "infrastructure.persistence.jpa.configuration.dialect" {
+    class QualiTrackMySQLDialect {
+      +getCheckCondition(columnName: String, enumType: Class): String
+      +getCheckCondition(columnName: String, min: long, max: long): String
+      +getCheckCondition(columnName: String, values: Collection, jdbcType: JdbcType): String
+    }
+    class EnumCheckConditions {
+      {static} NONE: String
+    }
+  }
+
   package "infrastructure.i18n.configuration" {
     class LocaleConfiguration {
       +localeResolver(): LocaleResolver
@@ -196,12 +207,20 @@ note bottom of ConfiguredEmailSender
   otherwise the SMTP server of spring.mail.*; without either nothing is sent.
 end note
 
+note bottom of QualiTrackMySQLDialect
+  No CHECK constraint on the values of enum columns, so a value added
+  to an enum is not refused by databases created before (2.2.1).
+end note
+
 AbstractDomainAggregateRoot --|> AbstractAggregateRoot
 AuditableAbstractPersistenceEntity ..> AuditingEntityListener
 
 SnakeCaseWithPluralizedTablePhysicalNamingStrategy ..|> PhysicalNamingStrategy
 SnakeCaseWithPluralizedTablePhysicalNamingStrategy ..> Identifier
 SnakeCaseWithPluralizedTablePhysicalNamingStrategy ..> JdbcEnvironment
+
+QualiTrackMySQLDialect --|> MySQLDialect
+QualiTrackMySQLDialect ..> EnumCheckConditions
 
 LocaleConfiguration ..> LocaleResolver
 LocaleConfiguration ..> AcceptHeaderLocaleResolver

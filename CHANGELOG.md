@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-11-30
+
+The version of the final delivery of QualiTrack. A major version by decision of the team: the code, the API and the
+database are the same as in 2.2.1, so a deployment of 2.2.1 updates to it without changes.
+
+### Changed
+
+- Release: version 3.0.0 marks the final delivery of the platform; nothing changes since 2.2.1.
+
 ## [2.2.1] - 2026-11-30
 
 ### Fixed

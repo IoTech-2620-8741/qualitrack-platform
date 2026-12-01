@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-01
+
 ### Changed
 
 - Equipment (equipment): the user chooses the Edge Gateway that serves each IoT device among the Edge Gateways of its environment, with `PUT /laboratories/{laboratoryId}/environments/{environmentId}/iot-devices/{deviceId}/edge-gateway` (`{"edgeGatewayId": 30}`), and leaves it without one with `DELETE` on the same path. Any Edge Gateway takes devices while it serves fewer than 15 (409 beyond that): the first one no longer has to be full before the next one receives devices. Before, the platform gave the operational Gateways of an environment its devices in order of identifier, 15 each, so a second Edge of the environment received none while the first one had room. `GET /edge-gateways/{deviceId}/iot-devices`, the telemetry, profile and actuation routes of the Edge and the coverage of the environment now follow the chosen Gateway, and the equipment resources return `edgeGatewayId`. A device that moves to another environment, or whose Gateway moves, is left without a Gateway; the devices of a Gateway that is not operational have no Gateway until it is operational again or another one is chosen. **Add the nullable column `equipment.edge_gateway_id` (BIGINT) to the production database before this release is deployed, and fill it with the assignment of today** (the local migration `2026-12-01-01-iot-device-edge-gateway.sql` does both, so no running Edge loses a device); with `ddl-auto=update` the column is created empty.

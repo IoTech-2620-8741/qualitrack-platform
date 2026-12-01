@@ -52,8 +52,8 @@ public class TrackingExternalEquipmentService {
     }
 
     /**
-     * Whether an Edge Gateway serves a device of its environment: a Gateway synchronizes only its share of the
-     * devices, the same ones it reads from its device registry.
+     * Whether an Edge Gateway serves a device of its environment: a Gateway synchronizes only the devices assigned
+     * to it, the same ones it reads from its device registry.
      */
     public boolean isServedByEdgeGateway(Long laboratoryId, Long environmentId, Long gatewayEquipmentId,
                                          Long deviceId) {

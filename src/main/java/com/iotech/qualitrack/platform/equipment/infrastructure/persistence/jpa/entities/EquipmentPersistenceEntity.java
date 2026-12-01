@@ -70,4 +70,10 @@ public class EquipmentPersistenceEntity extends AuditableAbstractPersistenceEnti
 
     @Column(name = "firmware_version", length = 50)
     private String firmwareVersion;
+
+    /**
+     * Edge Gateway (equipment id) that serves the IoT device; null while no Gateway serves it.
+     */
+    @Column(name = "edge_gateway_id")
+    private Long edgeGatewayId;
 }

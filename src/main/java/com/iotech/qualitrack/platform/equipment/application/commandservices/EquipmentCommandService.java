@@ -2,6 +2,7 @@ package com.iotech.qualitrack.platform.equipment.application.commandservices;
 
 import com.iotech.qualitrack.platform.equipment.domain.model.aggregates.Equipment;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.AssignEquipmentToEnvironmentCommand;
+import com.iotech.qualitrack.platform.equipment.domain.model.commands.AssignIotDeviceToEdgeGatewayCommand;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.ChangeEquipmentStatusCommand;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.LinkSensorCommand;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.RegisterEquipmentCommand;
@@ -55,6 +56,15 @@ public interface EquipmentCommandService {
      * @see AssignEquipmentToEnvironmentCommand
      */
     Result<Equipment, ApplicationError> handle(AssignEquipmentToEnvironmentCommand command);
+
+    /**
+     * Chooses the Edge Gateway that serves an IoT device of an environment, or leaves it without one (US114).
+     *
+     * @return the IoT device, NOT_FOUND when the device or the Edge Gateway is not located in the environment,
+     * or CONFLICT when the Edge Gateway already serves the most devices it can
+     * @see AssignIotDeviceToEdgeGatewayCommand
+     */
+    Result<Equipment, ApplicationError> handle(AssignIotDeviceToEdgeGatewayCommand command);
 
     /**
      * Registers a change in the operational status of an equipment located in the environment (US48).

@@ -339,7 +339,18 @@ class EquipmentIntegrationTests {
 
         var monitors = containerMonitors(plant, plant.storage(), 20);
         long otherEnvironment = environment(plant, "QC-" + suffix());
-        containerMonitors(plant, otherEnvironment, 1);
+        var otherMonitor = containerMonitors(plant, otherEnvironment, 1).get(0);
+        for (long monitor : monitors.subList(0, 15)) {
+            assertThat(chooseEdgeGateway(plant, plant.storage(), monitor, gateway).statusCode()).isEqualTo(200);
+        }
+        var full = chooseEdgeGateway(plant, plant.storage(), monitors.get(15), gateway);
+        assertThat(full.statusCode()).withFailMessage(full.body()).isEqualTo(409);
+        assertThat(full.body()).contains("already serves 15 IoT devices");
+        // The device and the Gateway must be located in the environment of the path.
+        assertThat(chooseEdgeGateway(plant, otherEnvironment, otherMonitor, gateway).statusCode()).isEqualTo(404);
+        assertThat(chooseEdgeGateway(plant, plant.storage(), otherMonitor, gateway).statusCode()).isEqualTo(404);
+        assertThat(call("PUT", storage + "/iot-devices/" + monitors.get(0) + "/edge-gateway", operatorOf(plant).token(),
+                "{\"edgeGatewayId\":" + gateway + "}").statusCode()).isEqualTo(403);
 
         var served = gatewayDevices(gatewayIdentity, apiKey);
         assertThat(served.statusCode()).withFailMessage(served.body()).isEqualTo(200);
@@ -401,11 +412,11 @@ class EquipmentIntegrationTests {
     }
 
     @Test
-    void secondEdgeGatewayOfTheEnvironmentServesTheDevicesLeftByTheFirst() throws Exception {
+    void anyEdgeGatewayOfTheEnvironmentTakesTheDevicesAssignedToIt() throws Exception {
         var plant = plant(PlanCode.ENTERPRISE);
         var token = plant.manager().token();
         var storage = plant.environment(plant.storage());
-        var monitors = containerMonitors(plant, plant.storage(), 20).stream().map(Long::intValue).toList();
+        var monitors = containerMonitors(plant, plant.storage(), 4);
         var firstIdentity = "EDGE-" + suffix();
         var secondIdentity = "EDGE-" + suffix();
         long first = edgeGateway(plant, firstIdentity);
@@ -415,18 +426,61 @@ class EquipmentIntegrationTests {
             assertThat(assigned.statusCode()).withFailMessage(assigned.body()).isEqualTo(201);
         }
 
+        // The second Gateway takes devices while the first one serves none.
+        var chosen = chooseEdgeGateway(plant, plant.storage(), monitors.get(0), second);
+        assertThat(chosen.statusCode()).withFailMessage(chosen.body()).isEqualTo(200);
+        assertThat(JsonPath.<Integer>read(chosen.body(), "$.edgeGatewayId")).isEqualTo((int) second);
+        assertThat(chooseEdgeGateway(plant, plant.storage(), monitors.get(1), second).statusCode()).isEqualTo(200);
+        assertThat(chooseEdgeGateway(plant, plant.storage(), monitors.get(2), first).statusCode()).isEqualTo(200);
+
         var firstDevices = gatewayDevices(firstIdentity, apiKey(plant, first));
         var secondDevices = gatewayDevices(secondIdentity, apiKey(plant, second));
-        assertThat(JsonPath.<List<Integer>>read(firstDevices.body(), "$[*].id"))
-                .containsExactlyInAnyOrderElementsOf(monitors.subList(0, 15));
+        assertThat(JsonPath.<List<Integer>>read(firstDevices.body(), "$[*].id")).containsExactly(monitors.get(2).intValue());
         assertThat(JsonPath.<List<Integer>>read(secondDevices.body(), "$[*].id"))
-                .containsExactlyInAnyOrderElementsOf(monitors.subList(15, 20));
+                .containsExactlyInAnyOrder(monitors.get(0).intValue(), monitors.get(1).intValue());
 
         var coverage = call("GET", storage + "/edge-gateway-coverage", token, null);
-        assertThat(coverage.body()).contains("\"deviceCount\":20").contains("\"uncoveredDeviceCount\":0");
+        assertThat(coverage.body()).contains("\"deviceCount\":4").contains("\"uncoveredDeviceCount\":1");
         assertThat(JsonPath.<List<Integer>>read(coverage.body(), "$.gateways[*].equipmentId"))
                 .containsExactly((int) first, (int) second);
-        assertThat(JsonPath.<List<Integer>>read(coverage.body(), "$.gateways[*].deviceCount")).containsExactly(15, 5);
+        assertThat(JsonPath.<List<Integer>>read(coverage.body(), "$.gateways[*].deviceCount")).containsExactly(1, 2);
+
+        // A device moves to another Gateway, or is left without one.
+        assertThat(chooseEdgeGateway(plant, plant.storage(), monitors.get(1), first).statusCode()).isEqualTo(200);
+        var released = call("DELETE", storage + "/iot-devices/" + monitors.get(0) + "/edge-gateway", token, null);
+        assertThat(released.statusCode()).withFailMessage(released.body()).isEqualTo(200);
+        assertThat(released.body()).contains("\"edgeGatewayId\":null");
+        coverage = call("GET", storage + "/edge-gateway-coverage", token, null);
+        assertThat(JsonPath.<List<Integer>>read(coverage.body(), "$.gateways[*].deviceCount")).containsExactly(2, 0);
+        assertThat(coverage.body()).contains("\"uncoveredDeviceCount\":2");
+    }
+
+    @Test
+    void edgeGatewayAndDevicesThatMoveToAnotherEnvironmentLeaveTheirAssignment() throws Exception {
+        var plant = plant(PlanCode.ENTERPRISE);
+        var token = plant.manager().token();
+        var monitors = containerMonitors(plant, plant.storage(), 2);
+        long gateway = edgeGateway(plant, "EDGE-" + suffix());
+        var located = call("POST", plant.environment(plant.storage()) + "/equipments", token,
+                "{\"equipmentId\":" + gateway + "}");
+        assertThat(located.statusCode()).withFailMessage(located.body()).isEqualTo(201);
+        for (long monitor : monitors) {
+            assertThat(chooseEdgeGateway(plant, plant.storage(), monitor, gateway).statusCode()).isEqualTo(200);
+        }
+        long quality = environment(plant, "QC-" + suffix());
+
+        var movedDevice = call("POST", plant.environment(quality) + "/container-monitors", token,
+                "{\"deviceId\":" + monitors.get(0) + "}");
+        assertThat(movedDevice.statusCode()).withFailMessage(movedDevice.body()).isEqualTo(201);
+        assertThat(movedDevice.body()).contains("\"edgeGatewayId\":null");
+
+        var movedGateway = call("POST", plant.environment(quality) + "/equipments", token,
+                "{\"equipmentId\":" + gateway + "}");
+        assertThat(movedGateway.statusCode()).withFailMessage(movedGateway.body()).isEqualTo(201);
+        var left = call("GET", "/laboratories/" + plant.lab() + "/equipments/" + monitors.get(1), token, null);
+        assertThat(left.body()).contains("\"edgeGatewayId\":null");
+        var coverage = call("GET", plant.environment(plant.storage()) + "/edge-gateway-coverage", token, null);
+        assertThat(coverage.body()).contains("\"uncoveredDeviceCount\":1").contains("\"gateways\":[]");
     }
 
     @Test
@@ -447,6 +501,8 @@ class EquipmentIntegrationTests {
         var secondKey = apiKey(plant, second);
         long servedByFirst = monitors.get(0);
         long servedBySecond = monitors.get(15);
+        assertThat(chooseEdgeGateway(plant, plant.storage(), servedByFirst, first).statusCode()).isEqualTo(200);
+        assertThat(chooseEdgeGateway(plant, plant.storage(), servedBySecond, second).statusCode()).isEqualTo(200);
 
         var own = gatewayMeasurement(firstIdentity, firstKey, servedByFirst);
         assertThat(own.statusCode()).withFailMessage(own.body()).isEqualTo(201);
@@ -456,19 +512,22 @@ class EquipmentIntegrationTests {
         assertThat(gatewayMeasurement(firstIdentity, firstKey, servedBySecond).statusCode()).isEqualTo(403);
         assertThat(gatewayProfile(secondIdentity, secondKey, servedByFirst).statusCode()).isEqualTo(403);
 
-        // A Gateway out of service serves no device: the next operational one takes its devices.
+        // A Gateway out of service serves no device, and its devices wait until the user chooses another Gateway.
         var outOfService = call("POST", storage + "/equipments/" + first + "/status-changes", token,
                 "{\"status\":\"out_of_service\",\"reason\":\"Replaced by another Gateway\"}");
         assertThat(outOfService.statusCode()).withFailMessage(outOfService.body()).isEqualTo(201);
         var refused = gatewayMeasurement(firstIdentity, firstKey, servedByFirst);
         assertThat(refused.statusCode()).isEqualTo(403);
         assertThat(refused.body()).contains("OUT_OF_SERVICE");
-        assertThat(gatewayMeasurement(secondIdentity, secondKey, servedByFirst).statusCode()).isEqualTo(201);
+        assertThat(gatewayMeasurement(secondIdentity, secondKey, servedByFirst).statusCode()).isEqualTo(403);
         var coverage = call("GET", storage + "/edge-gateway-coverage", token, null);
         assertThat(JsonPath.<List<Integer>>read(coverage.body(), "$.gateways[*].equipmentId"))
                 .containsExactly((int) first, (int) second);
-        assertThat(JsonPath.<List<Integer>>read(coverage.body(), "$.gateways[*].deviceCount")).containsExactly(0, 15);
-        assertThat(coverage.body()).contains("\"uncoveredDeviceCount\":1");
+        assertThat(JsonPath.<List<Integer>>read(coverage.body(), "$.gateways[*].deviceCount")).containsExactly(0, 1);
+        assertThat(coverage.body()).contains("\"uncoveredDeviceCount\":15");
+
+        assertThat(chooseEdgeGateway(plant, plant.storage(), servedByFirst, second).statusCode()).isEqualTo(200);
+        assertThat(gatewayMeasurement(secondIdentity, secondKey, servedByFirst).statusCode()).isEqualTo(201);
     }
 
     @Test
@@ -484,6 +543,7 @@ class EquipmentIntegrationTests {
         long gateway = edgeGateway(plant, identity);
         var assigned = call("POST", storage + "/equipments", token, "{\"equipmentId\":" + gateway + "}");
         assertThat(assigned.statusCode()).withFailMessage(assigned.body()).isEqualTo(201);
+        assertThat(chooseEdgeGateway(plant, plant.storage(), spaceMonitor, gateway).statusCode()).isEqualTo(200);
         var key = apiKey(plant, gateway);
         var measuredAt = OffsetDateTime.now().minusMinutes(5).truncatedTo(ChronoUnit.SECONDS);
 
@@ -533,6 +593,13 @@ class EquipmentIntegrationTests {
             ids.add(monitor);
         }
         return ids;
+    }
+
+    /** Chooses the Edge Gateway that serves an IoT device of the environment, as the quality manager. */
+    private HttpResponse<String> chooseEdgeGateway(Plant plant, long environmentId, long deviceId, long gatewayId)
+            throws Exception {
+        return call("PUT", plant.environment(environmentId) + "/iot-devices/" + deviceId + "/edge-gateway",
+                plant.manager().token(), "{\"edgeGatewayId\":" + gatewayId + "}");
     }
 
     /** Reads the device registry the way the Edge does: with the Gateway identity and its API key. */

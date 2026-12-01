@@ -14,13 +14,16 @@ import java.util.stream.LongStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Covers how the IoT devices of an environment are distributed among its Edge Gateways.
+ * Covers which Edge Gateway of an environment serves each of its IoT devices (US114).
  */
 class EdgeGatewayAllocationTests {
 
     @Test
     void environmentWithoutGatewaysLeavesEveryDeviceUncovered() {
-        var allocation = EdgeGatewayAllocation.of(List.of(), devices(1, 3));
+        var environment = new ArrayList<Equipment>();
+        ids(1, 3).forEach(id -> environment.add(device(id, null)));
+
+        var allocation = EdgeGatewayAllocation.ofEnvironment(environment);
 
         assertThat(allocation.deviceIdsByGatewayId()).isEmpty();
         assertThat(allocation.uncoveredDeviceIds()).containsExactly(1L, 2L, 3L);
@@ -28,86 +31,114 @@ class EdgeGatewayAllocationTests {
     }
 
     @Test
-    void oneGatewayServesUpToFifteenDevices() {
-        var allocation = EdgeGatewayAllocation.of(List.of(90L), devices(1, 15));
+    void eachGatewayServesTheDevicesAssignedToItWithoutFillingTheFirstOne() {
+        var environment = new ArrayList<Equipment>();
+        environment.add(gateway(90L, EquipmentStatus.OPERATIONAL));
+        environment.add(gateway(91L, EquipmentStatus.OPERATIONAL));
+        environment.add(device(1L, 91L));
+        environment.add(device(2L, 90L));
+        environment.add(device(3L, 91L));
 
-        assertThat(allocation.deviceIdsOf(90L)).hasSize(15).containsExactlyElementsOf(devices(1, 15));
-        assertThat(allocation.uncoveredDeviceIds()).isEmpty();
-    }
-
-    @Test
-    void devicesBeyondTheCapacityOfTheOnlyGatewayAreUncovered() {
-        var allocation = EdgeGatewayAllocation.of(List.of(90L), devices(1, 20));
-
-        assertThat(allocation.deviceIdsOf(90L)).containsExactlyElementsOf(devices(1, 15));
-        assertThat(allocation.uncoveredDeviceIds()).containsExactlyElementsOf(devices(16, 20));
-    }
-
-    @Test
-    void secondGatewayReceivesTheDevicesTheFirstOneCannotServe() {
-        var allocation = EdgeGatewayAllocation.of(List.of(91L, 90L), devices(1, 20));
+        var allocation = EdgeGatewayAllocation.ofEnvironment(environment);
 
         assertThat(allocation.deviceIdsByGatewayId().keySet()).containsExactly(90L, 91L);
-        assertThat(allocation.deviceIdsOf(90L)).containsExactlyElementsOf(devices(1, 15));
-        assertThat(allocation.deviceIdsOf(91L)).containsExactlyElementsOf(devices(16, 20));
+        assertThat(allocation.deviceIdsOf(90L)).containsExactly(2L);
+        assertThat(allocation.deviceIdsOf(91L)).containsExactly(1L, 3L);
         assertThat(allocation.uncoveredDeviceIds()).isEmpty();
     }
 
     @Test
-    void gatewayWithoutDevicesLeftStaysInTheDistributionWithNone() {
-        var allocation = EdgeGatewayAllocation.of(List.of(90L, 91L), devices(1, 4));
+    void deviceWithoutAGatewayIsUncoveredEvenWhenAGatewayHasRoom() {
+        var environment = new ArrayList<Equipment>();
+        environment.add(gateway(90L, EquipmentStatus.OPERATIONAL));
+        environment.add(device(1L, 90L));
+        environment.add(device(2L, null));
 
-        assertThat(allocation.deviceIdsOf(90L)).hasSize(4);
-        assertThat(allocation.deviceIdsOf(91L)).isEmpty();
-        assertThat(allocation.uncoveredDeviceIds()).isEmpty();
+        var allocation = EdgeGatewayAllocation.ofEnvironment(environment);
+
+        assertThat(allocation.deviceIdsOf(90L)).containsExactly(1L);
+        assertThat(allocation.uncoveredDeviceIds()).containsExactly(2L);
     }
 
     @Test
-    void devicesAfterARemovedOneMoveUpInTheQueue() {
-        var remaining = devices(1, 20).stream().filter(id -> id != 3L).toList();
-        var allocation = EdgeGatewayAllocation.of(List.of(90L, 91L), remaining);
-
-        assertThat(allocation.deviceIdsOf(90L)).hasSize(15).contains(16L).doesNotContain(3L);
-        assertThat(allocation.deviceIdsOf(91L)).containsExactly(17L, 18L, 19L, 20L);
-    }
-
-    @Test
-    void gatewayOutOfServiceServesNoDeviceAndTheNextOperationalOneTakesThem() {
+    void gatewayOutOfServiceServesNoDeviceAndItsDevicesStayUncovered() {
         var environment = new ArrayList<Equipment>();
         environment.add(gateway(90L, EquipmentStatus.OUT_OF_SERVICE));
         environment.add(gateway(91L, EquipmentStatus.OPERATIONAL));
-        devices(1, 20).forEach(id -> environment.add(device(id)));
+        environment.add(device(1L, 90L));
+        environment.add(device(2L, 91L));
 
         var allocation = EdgeGatewayAllocation.ofEnvironment(environment);
 
+        assertThat(allocation.deviceIdsByGatewayId().keySet()).containsExactly(91L);
         assertThat(allocation.deviceIdsOf(90L)).isEmpty();
-        assertThat(allocation.deviceIdsOf(91L)).containsExactlyElementsOf(devices(1, 15));
-        assertThat(allocation.uncoveredDeviceIds()).containsExactlyElementsOf(devices(16, 20));
+        assertThat(allocation.deviceIdsOf(91L)).containsExactly(2L);
+        assertThat(allocation.uncoveredDeviceIds()).containsExactly(1L);
     }
 
     @Test
-    void onlyGatewayInMaintenanceLeavesEveryDeviceUncovered() {
+    void deviceAssignedToAGatewayOfAnotherEnvironmentIsUncovered() {
         var environment = new ArrayList<Equipment>();
-        environment.add(gateway(90L, EquipmentStatus.MAINTENANCE));
-        devices(1, 3).forEach(id -> environment.add(device(id)));
+        environment.add(gateway(90L, EquipmentStatus.OPERATIONAL));
+        environment.add(device(1L, 77L));
 
         var allocation = EdgeGatewayAllocation.ofEnvironment(environment);
 
         assertThat(allocation.deviceIdsOf(90L)).isEmpty();
-        assertThat(allocation.uncoveredDeviceIds()).containsExactly(1L, 2L, 3L);
+        assertThat(allocation.uncoveredDeviceIds()).containsExactly(1L);
     }
 
-    private static List<Long> devices(long from, long to) {
+    @Test
+    void deviceWithoutExternalIdentifierAndOrdinaryEquipmentAreIgnored() {
+        var environment = new ArrayList<Equipment>();
+        environment.add(gateway(90L, EquipmentStatus.OPERATIONAL));
+        environment.add(new Equipment(1L, 1L, 5L, "Monitor 1", new EquipmentType("IOT_DEVICE"), "ESP32-S3", "SN-1",
+                EquipmentStatus.OPERATIONAL, null, IotDeviceType.CONTAINER_MONITOR, "1.0.0", 90L));
+        environment.add(new Equipment(2L, 1L, 5L, "Tablet press", new EquipmentType("Press"), "TP-200", "SN-2",
+                EquipmentStatus.OPERATIONAL, null, null, null, null));
+
+        var allocation = EdgeGatewayAllocation.ofEnvironment(environment);
+
+        assertThat(allocation.deviceIdsOf(90L)).isEmpty();
+        assertThat(allocation.uncoveredDeviceIds()).isEmpty();
+    }
+
+    @Test
+    void gatewayHasRoomUntilFifteenDevicesAreAssignedToIt() {
+        var environment = new ArrayList<Equipment>();
+        environment.add(gateway(90L, EquipmentStatus.OPERATIONAL));
+        environment.add(gateway(91L, EquipmentStatus.OPERATIONAL));
+        ids(1, 14).forEach(id -> environment.add(device(id, 90L)));
+
+        assertThat(EdgeGatewayAllocation.hasRoomFor(environment, 90L)).isTrue();
+        environment.add(device(15L, 90L));
+        assertThat(EdgeGatewayAllocation.hasRoomFor(environment, 90L)).isFalse();
+        assertThat(EdgeGatewayAllocation.hasRoomFor(environment, 91L)).isTrue();
+        assertThat(EdgeGatewayAllocation.ofEnvironment(environment).deviceIdsOf(90L)).hasSize(15);
+    }
+
+    @Test
+    void devicesOfAGatewayInMaintenanceStillCountForItsRoom() {
+        var environment = new ArrayList<Equipment>();
+        environment.add(gateway(90L, EquipmentStatus.MAINTENANCE));
+        ids(1, 15).forEach(id -> environment.add(device(id, 90L)));
+
+        assertThat(EdgeGatewayAllocation.hasRoomFor(environment, 90L)).isFalse();
+        assertThat(EdgeGatewayAllocation.ofEnvironment(environment).uncoveredDeviceIds()).hasSize(15);
+    }
+
+    private static List<Long> ids(long from, long to) {
         return LongStream.rangeClosed(from, to).boxed().toList();
     }
 
     private static Equipment gateway(Long id, EquipmentStatus status) {
         return new Equipment(id, 1L, 5L, "Edge Gateway " + id, new EquipmentType(Equipment.EDGE_GATEWAY_TYPE),
-                "Raspberry Pi 4", "RPI-" + id, status, new DeviceId("EDGE-" + id), null, null);
+                "Raspberry Pi 4", "RPI-" + id, status, new DeviceId("EDGE-" + id), null, null, null);
     }
 
-    private static Equipment device(Long id) {
+    private static Equipment device(Long id, Long edgeGatewayId) {
         return new Equipment(id, 1L, 5L, "Monitor " + id, new EquipmentType("IOT_DEVICE"), "ESP32-S3", "SN-" + id,
-                EquipmentStatus.OPERATIONAL, new DeviceId("ESP32-" + id), IotDeviceType.CONTAINER_MONITOR, "1.0.0");
+                EquipmentStatus.OPERATIONAL, new DeviceId("ESP32-" + id), IotDeviceType.CONTAINER_MONITOR, "1.0.0",
+                edgeGatewayId);
     }
 }

@@ -21,6 +21,8 @@ public record EquipmentResource(
                 allowableValues = {"ENVIRONMENTAL_DEVICE", "CONTAINER_MONITOR"}, nullable = true) String deviceType,
         @Schema(description = "Identifier with which Edge recognises the device", example = "ENV-001", nullable = true)
         String sensorExternalId,
-        @Schema(description = "Firmware version of the IoT device", example = "1.0.3", nullable = true) String firmwareVersion
+        @Schema(description = "Firmware version of the IoT device", example = "1.0.3", nullable = true) String firmwareVersion,
+        @Schema(description = "Edge Gateway (equipment id) of the environment that serves the IoT device, null when none does",
+                example = "30", nullable = true) Long edgeGatewayId
 ) {
 }

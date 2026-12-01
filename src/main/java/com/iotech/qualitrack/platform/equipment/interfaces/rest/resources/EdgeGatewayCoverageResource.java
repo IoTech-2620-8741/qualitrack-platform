@@ -13,7 +13,7 @@ import java.util.List;
  * @param maxDevicesPerGateway number of IoT devices one Edge Gateway serves at most
  * @param deviceCount IoT devices located in the environment
  * @param uncoveredDeviceCount IoT devices of the environment that no Gateway serves
- * @param gateways Edge Gateways of the environment, in the order in which they receive devices
+ * @param gateways Edge Gateways of the environment, by identifier
  */
 @Schema(name = "EdgeGatewayCoverage", description = "Coverage of the IoT devices of an environment by its Edge Gateways")
 public record EdgeGatewayCoverageResource(
@@ -31,7 +31,7 @@ public record EdgeGatewayCoverageResource(
 ) {
 
     /**
-     * An Edge Gateway of the environment and its share of the devices.
+     * An Edge Gateway of the environment and the devices it serves.
      *
      * @param equipmentId equipment identifier of the Gateway
      * @param name Gateway display name

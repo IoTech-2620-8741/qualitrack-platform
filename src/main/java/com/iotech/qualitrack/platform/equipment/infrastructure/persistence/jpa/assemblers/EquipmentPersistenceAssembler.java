@@ -31,7 +31,8 @@ public final class EquipmentPersistenceAssembler {
                 entity.getStatus(),
                 deviceId,
                 entity.getDeviceType(),
-                entity.getFirmwareVersion()
+                entity.getFirmwareVersion(),
+                entity.getEdgeGatewayId()
         );
     }
 
@@ -59,6 +60,7 @@ public final class EquipmentPersistenceAssembler {
         }
         entity.setDeviceType(equipment.getDeviceType());
         entity.setFirmwareVersion(equipment.getFirmwareVersion());
+        entity.setEdgeGatewayId(equipment.getEdgeGatewayId());
 
         return entity;
     }

@@ -5,6 +5,7 @@ import com.iotech.qualitrack.platform.equipment.application.internal.outboundser
 import com.iotech.qualitrack.platform.equipment.application.internal.outboundservices.acl.ExternalSubscriptionService;
 import com.iotech.qualitrack.platform.equipment.domain.model.aggregates.Equipment;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.AssignEquipmentToEnvironmentCommand;
+import com.iotech.qualitrack.platform.equipment.domain.model.commands.AssignIotDeviceToEdgeGatewayCommand;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.ChangeEquipmentStatusCommand;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.LinkSensorCommand;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.RegisterEquipmentCommand;
@@ -18,6 +19,7 @@ import com.iotech.qualitrack.platform.equipment.domain.model.valueobjects.Device
 import com.iotech.qualitrack.platform.equipment.domain.model.valueobjects.IotDeviceType;
 import com.iotech.qualitrack.platform.equipment.domain.repositories.EquipmentRepository;
 import com.iotech.qualitrack.platform.equipment.domain.repositories.EquipmentStatusChangeRepository;
+import com.iotech.qualitrack.platform.equipment.domain.services.EdgeGatewayAllocation;
 import com.iotech.qualitrack.platform.shared.application.result.ApplicationError;
 import com.iotech.qualitrack.platform.shared.application.result.Result;
 import com.iotech.qualitrack.platform.shared.application.security.CurrentUser;
@@ -161,9 +163,58 @@ public class EquipmentCommandServiceImpl implements EquipmentCommandService {
         equipment.assignToEnvironment(command.environmentId());
         var located = equipmentRepository.save(equipment);
         if (!Objects.equals(previousEnvironmentId, located.getEnvironmentId())) {
+            if (located.isEdgeGateway() && previousEnvironmentId != null) {
+                releaseDevicesOf(located, previousEnvironmentId);
+            }
             eventPublisher.publishEvent(EquipmentAssignedToEnvironmentEvent.from(located, previousEnvironmentId));
         }
         return Result.success(located);
+    }
+
+    @Override
+    @Transactional
+    public Result<Equipment, ApplicationError> handle(AssignIotDeviceToEdgeGatewayCommand command) {
+        var environmentEquipment = equipmentRepository.findAllByLabIdAndEnvironmentId(
+                command.laboratoryId(), command.environmentId());
+        var found = environmentEquipment.stream()
+                .filter(item -> command.deviceId().equals(item.getId()))
+                .filter(Equipment::isIotDevice)
+                .findFirst();
+        if (found.isEmpty()) {
+            return Result.failure(ApplicationError.notFound("IotDevice", command.deviceId()));
+        }
+        var device = found.get();
+        if (command.edgeGatewayId() == null) {
+            device.releaseEdgeGateway();
+            return Result.success(equipmentRepository.save(device));
+        }
+        var gateway = environmentEquipment.stream()
+                .filter(item -> command.edgeGatewayId().equals(item.getId()))
+                .filter(Equipment::isEdgeGateway)
+                .findFirst();
+        if (gateway.isEmpty()) {
+            return Result.failure(ApplicationError.notFound("EdgeGateway", command.edgeGatewayId()));
+        }
+        if (!device.isAssignedToEdgeGateway(command.edgeGatewayId())
+                && !EdgeGatewayAllocation.hasRoomFor(environmentEquipment, command.edgeGatewayId())) {
+            return Result.failure(ApplicationError.conflict("EdgeGateway",
+                    "Edge Gateway %d already serves %d IoT devices, the most one Edge Gateway serves"
+                            .formatted(command.edgeGatewayId(), EdgeGatewayAllocation.MAX_DEVICES_PER_EDGE_GATEWAY)));
+        }
+        device.assignToEdgeGateway(gateway.get());
+        return Result.success(equipmentRepository.save(device));
+    }
+
+    /**
+     * An Edge Gateway that leaves its environment no longer serves the devices it had there.
+     */
+    private void releaseDevicesOf(Equipment gateway, Long previousEnvironmentId) {
+        equipmentRepository.findAllByLabIdAndEnvironmentId(gateway.getLabId(), previousEnvironmentId).stream()
+                .filter(item -> item.isAssignedToEdgeGateway(gateway.getId()))
+                .forEach(device -> {
+                    device.releaseEdgeGateway();
+                    equipmentRepository.save(device);
+                });
     }
 
     @Override

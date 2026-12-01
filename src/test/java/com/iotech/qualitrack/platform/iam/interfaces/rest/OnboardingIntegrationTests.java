@@ -198,7 +198,7 @@ class OnboardingIntegrationTests {
         assertThat(environmentCreated.statusCode()).withFailMessage(environmentCreated.body()).isEqualTo(201);
         long environmentId = ((Number) JsonPath.read(environmentCreated.body(), "$.id")).longValue();
         var device = equipment.save(new Equipment(null, lab, environmentId, "DEMO period fixture", new EquipmentType("Refrigerator"),
-                "Model", "SN-" + UUID.randomUUID(), EquipmentStatus.OPERATIONAL, null, null, null));
+                "Model", "SN-" + UUID.randomUUID(), EquipmentStatus.OPERATIONAL, null, null, null, null));
         for (String day : java.util.List.of("2026-08-31", "2026-09-01", "2026-09-05", "2026-09-06")) {
             deviations.save(new DeviationAlert(null, lab, environmentId, null, device.getId(), null, null, null, "PARAM-" + day,
                     9.3, 8.0, "C", day + "T12:00:00Z", AlertSeverity.CRITICAL, AlertStatus.UNRESOLVED, 1, null, null, null,

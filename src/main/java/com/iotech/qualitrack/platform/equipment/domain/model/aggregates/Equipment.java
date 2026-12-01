@@ -70,6 +70,12 @@ public class Equipment extends AbstractDomainAggregateRoot<Equipment> {
     private String firmwareVersion;
 
     /**
+     * Edge Gateway of the same environment that serves this IoT device, chosen by the user; null while no Gateway
+     * serves it.
+     */
+    private Long edgeGatewayId;
+
+    /**
      * Default constructor.
      * Required by the persistence and mapping layers (Assemblers) to reconstruct
      * the entity from the database without triggering business logic.
@@ -92,10 +98,11 @@ public class Equipment extends AbstractDomainAggregateRoot<Equipment> {
      * @param sensorExternalId The device identity (VO) (can be null).
      * @param deviceType The IoT device type (can be null).
      * @param firmwareVersion The firmware version (can be null).
+     * @param edgeGatewayId The Edge Gateway that serves the IoT device (can be null).
      */
     public Equipment(Long id, Long labId, Long environmentId, String name, EquipmentType type, String model,
                      String serialNumber, EquipmentStatus status, DeviceId sensorExternalId,
-                     IotDeviceType deviceType, String firmwareVersion) {
+                     IotDeviceType deviceType, String firmwareVersion, Long edgeGatewayId) {
         this.id = id;
         this.labId = labId;
         this.environmentId = environmentId;
@@ -107,6 +114,7 @@ public class Equipment extends AbstractDomainAggregateRoot<Equipment> {
         this.sensorExternalId = sensorExternalId;
         this.deviceType = deviceType;
         this.firmwareVersion = firmwareVersion;
+        this.edgeGatewayId = edgeGatewayId;
     }
 
     /**
@@ -202,13 +210,52 @@ public class Equipment extends AbstractDomainAggregateRoot<Equipment> {
     /**
      * Records the environment where the equipment is located (US47, US52, US54).
      *
+     * <p>An IoT device that moves to another environment leaves the Edge Gateway of the previous one.</p>
+     *
      * @param environmentId An environment of the same laboratory.
      */
     public void assignToEnvironment(Long environmentId) {
         if (environmentId == null || environmentId <= 0) {
             throw new IllegalArgumentException("Environment id must be a positive number");
         }
+        if (!environmentId.equals(this.environmentId)) {
+            this.edgeGatewayId = null;
+        }
         this.environmentId = environmentId;
+    }
+
+    /**
+     * Chooses the Edge Gateway that serves this IoT device (US114).
+     *
+     * @param gateway An Edge Gateway located in the environment of the device.
+     * @throws IllegalStateException If this equipment is not an IoT device.
+     * @throws IllegalArgumentException If the Gateway is not an Edge Gateway of the environment of the device.
+     */
+    public void assignToEdgeGateway(Equipment gateway) {
+        if (!isIotDevice()) {
+            throw new IllegalStateException("Only IoT devices are served by an Edge Gateway");
+        }
+        if (gateway == null || !gateway.isEdgeGateway() || environmentId == null
+                || !gateway.isLocatedIn(labId, environmentId)) {
+            throw new IllegalArgumentException("The Edge Gateway must be located in the environment of the device");
+        }
+        this.edgeGatewayId = gateway.getId();
+    }
+
+    /**
+     * Leaves this IoT device without an Edge Gateway, so no Edge receives it (US114).
+     */
+    public void releaseEdgeGateway() {
+        this.edgeGatewayId = null;
+    }
+
+    /**
+     * Whether the user chose this Gateway to serve this IoT device.
+     *
+     * @param gatewayId Equipment identifier of an Edge Gateway.
+     */
+    public boolean isAssignedToEdgeGateway(Long gatewayId) {
+        return gatewayId != null && gatewayId.equals(edgeGatewayId);
     }
 
     /**

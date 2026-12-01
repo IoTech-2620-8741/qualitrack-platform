@@ -34,9 +34,9 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
  * REST controller for Edge Gateway device registry synchronization.
  *
  * <p>Exposes only the IoT devices that the authenticated Edge
- * Gateway serves: its share of the devices of its environment,
- * {@value EdgeGatewayAllocation#MAX_DEVICES_PER_EDGE_GATEWAY} at most
- * (see {@link EdgeGatewayAllocation}).</p>
+ * Gateway serves: the devices of its environment that the user
+ * assigned to it, {@value EdgeGatewayAllocation#MAX_DEVICES_PER_EDGE_GATEWAY}
+ * at most (see {@link EdgeGatewayAllocation}).</p>
  *
  * <p>The laboratory and environment identifiers are obtained
  * from the authenticated Gateway principal instead of
@@ -63,9 +63,9 @@ public class EdgeGatewayDevicesController {
      * Gateway serves in its environment.
      *
      * <p>Only the equipment of the environment is read. When the
-     * environment has several Gateways, or more devices than one
-     * Gateway can serve, each Gateway receives its own share and
-     * never the devices of another Gateway.</p>
+     * environment has several Gateways, each Gateway receives the
+     * devices the user assigned to it and never the devices of
+     * another Gateway.</p>
      *
      * <p>The response includes environmental devices and
      * container monitors, excluding ordinary equipment and
@@ -85,9 +85,8 @@ public class EdgeGatewayDevicesController {
             summary = "Get Edge Gateway IoT devices",
             description = "Retrieves the environmental devices and container "
                     + "monitors that the authenticated Gateway serves in its "
-                    + "current environment: 15 at most. With several Gateways "
-                    + "in the environment, each one receives the next 15 devices "
-                    + "by identifier.",
+                    + "current environment: the devices the user assigned to it, "
+                    + "15 at most.",
             parameters = {
                     @Parameter(
                             name = "X-API-Key",
@@ -168,7 +167,7 @@ public class EdgeGatewayDevicesController {
                         "Gateway is not authorized for this environment"
                 ));
 
-        // The Gateway serves only its share of the environment (15 devices at most).
+        // The Gateway serves only the devices assigned to it (15 at most).
         var ownDeviceIds = Set.copyOf(
                 EdgeGatewayAllocation.ofEnvironment(environmentEquipment)
                         .deviceIdsOf(gateway.getId())

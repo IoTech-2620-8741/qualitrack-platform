@@ -52,8 +52,8 @@ public interface EquipmentContextFacade {
     /**
      * Whether an Edge Gateway serves an IoT device of its environment.
      *
-     * <p>The devices of an environment are distributed among its operational Gateways, 15 at most each, so a Gateway
-     * serves only its share of them, the same devices it reads from its device registry.</p>
+     * <p>The user assigns each device of an environment to one of its Gateways, 15 at most each, and only an
+     * operational Gateway serves its devices: the same devices it reads from its device registry.</p>
      *
      * @param laboratoryId the laboratory of the Gateway
      * @param environmentId the environment where the Gateway is located

@@ -3,7 +3,9 @@ package com.iotech.qualitrack.platform.equipment.domain.model;
 import com.iotech.qualitrack.platform.equipment.domain.model.aggregates.Equipment;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.RegisterEquipmentCommand;
 import com.iotech.qualitrack.platform.equipment.domain.model.commands.RegisterIotDeviceCommand;
+import com.iotech.qualitrack.platform.equipment.domain.model.valueobjects.DeviceId;
 import com.iotech.qualitrack.platform.equipment.domain.model.valueobjects.EquipmentStatus;
+import com.iotech.qualitrack.platform.equipment.domain.model.valueobjects.EquipmentType;
 import com.iotech.qualitrack.platform.equipment.domain.model.valueobjects.IotDeviceType;
 import org.junit.jupiter.api.Test;
 
@@ -65,5 +67,49 @@ class EquipmentDomainTests {
         assertThatThrownBy(() -> press.changeStatus(EquipmentStatus.OUT_OF_SERVICE, null, 7L, at))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(press.getStatus()).isEqualTo(EquipmentStatus.OUT_OF_SERVICE);
+    }
+
+    @Test
+    void iotDeviceIsServedByAnEdgeGatewayOfItsEnvironment() {
+        var monitor = new Equipment(9L, 1L, 5L, "Cold cabinet monitor", new EquipmentType("CONTAINER_MONITOR"),
+                "ESP32-WROOM-32", "SN-9", EquipmentStatus.OPERATIONAL, new DeviceId("CNT-009"),
+                IotDeviceType.CONTAINER_MONITOR, null, null);
+        var gateway = edgeGateway(30L, 5L);
+
+        monitor.assignToEdgeGateway(gateway);
+
+        assertThat(monitor.getEdgeGatewayId()).isEqualTo(30L);
+        assertThat(monitor.isAssignedToEdgeGateway(30L)).isTrue();
+        assertThat(monitor.isAssignedToEdgeGateway(31L)).isFalse();
+        assertThatThrownBy(() -> monitor.assignToEdgeGateway(edgeGateway(31L, 6L)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> monitor.assignToEdgeGateway(new Equipment(new RegisterEquipmentCommand(1L,
+                "Tablet press", "Press", "TP-200", "SN-1")))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(monitor.getEdgeGatewayId()).isEqualTo(30L);
+
+        monitor.releaseEdgeGateway();
+        assertThat(monitor.getEdgeGatewayId()).isNull();
+
+        var press = new Equipment(new RegisterEquipmentCommand(1L, "Tablet press", "Press", "TP-200", "SN-1"));
+        press.assignToEnvironment(5L);
+        assertThatThrownBy(() -> press.assignToEdgeGateway(gateway)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void iotDeviceLeavesItsEdgeGatewayWhenItMovesToAnotherEnvironment() {
+        var monitor = new Equipment(9L, 1L, 5L, "Cold cabinet monitor", new EquipmentType("CONTAINER_MONITOR"),
+                "ESP32-WROOM-32", "SN-9", EquipmentStatus.OPERATIONAL, new DeviceId("CNT-009"),
+                IotDeviceType.CONTAINER_MONITOR, null, 30L);
+
+        monitor.assignToEnvironment(5L);
+        assertThat(monitor.getEdgeGatewayId()).isEqualTo(30L);
+
+        monitor.assignToEnvironment(6L);
+        assertThat(monitor.getEdgeGatewayId()).isNull();
+    }
+
+    private static Equipment edgeGateway(Long id, Long environmentId) {
+        return new Equipment(id, 1L, environmentId, "Edge Gateway " + id, new EquipmentType(Equipment.EDGE_GATEWAY_TYPE),
+                "Raspberry Pi 4", "RPI-" + id, EquipmentStatus.OPERATIONAL, new DeviceId("EDGE-" + id), null, null, null);
     }
 }

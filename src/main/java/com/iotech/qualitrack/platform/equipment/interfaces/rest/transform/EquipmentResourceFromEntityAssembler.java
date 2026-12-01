@@ -26,7 +26,8 @@ public class EquipmentResourceFromEntityAssembler {
                 entity.getStatus().name(),
                 entity.getDeviceType() != null ? entity.getDeviceType().name() : null,
                 entity.getSensorExternalId() != null ? entity.getSensorExternalId().value() : null,
-                entity.getFirmwareVersion()
+                entity.getFirmwareVersion(),
+                entity.getEdgeGatewayId()
         );
     }
 }

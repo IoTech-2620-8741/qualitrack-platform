@@ -93,8 +93,8 @@ public class EquipmentContextFacadeImpl implements EquipmentContextFacade {
     }
 
     /**
-     * Tells whether a device is among the share of its environment that the distribution gives to a Gateway, the
-     * same share the Gateway reads from its device registry.
+     * Tells whether a device is among the devices of its environment that a Gateway serves, the same ones the
+     * Gateway reads from its device registry.
      */
     @Override
     public boolean isServedByEdgeGateway(Long laboratoryId, Long environmentId, Long gatewayEquipmentId,
